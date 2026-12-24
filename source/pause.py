@@ -1301,7 +1301,52 @@ pc_ready: ld a,($CBF0)
 pc_flag: ld ($CBFC),a
 pc_figures: call flair_colours
  call pause_dim
- jp soften
+ call soften
+ ld a,($CE34)
+ cp 5
+ ret z
+ ld de,$CE00
+ ld hl,$CA20
+ ld b,32
+ call pc_copy
+ ld a,(SCHEME)
+ cp 5
+ jr c,pk_known
+ xor a
+pk_known: add a,$68
+ ld h,a
+ ld l,$1E
+ ld a,(hl+)
+ ld d,(hl)
+ ld e,a
+ ld hl,$CA00
+ ld bc,$CE00
+pk_one: ld a,l
+ and 3
+ jr z,pk_black
+ ld a,(hl)
+ and 63
+ cp $0F
+ jr nz,pk_next
+pk_black: ld a,e
+ ld (bc),a
+ inc c
+ ld a,d
+ ld (bc),a
+ dec c
+pk_next: inc c
+ inc c
+ inc l
+ ld a,l
+ cp 16
+ jr nz,pk_one
+ ld a,($CBF0)
+ sub 2
+ cp 4
+ ret c
+ ld a,1
+ ld ($CBFC),a
+ ret
 pause_dim: ld a,($CBF2)
  and a
  ret z

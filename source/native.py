@@ -905,3 +905,39 @@ def replace(key, x, ordinary, table):
         if colon: lines.append(name.replace("M_", f"M{key[1]:X}_") + ":")
         lines.append(rest.replace("M_", f"M{key[1]:X}_"))
     return ordinary[:1] + lines
+
+# the square of the map in one column: the rows are lists of runs, a byte each, with the length and the kind of square
+native(0x892D, "JSR:abs", """
+ ld a,($C00F)
+ sub $60
+ cp $20
+ jp nc,M_slow
+ add a,$A0
+ ld h,a
+ ld a,($C00E)
+ ld l,a
+ add hl,de
+ push bc
+ ld a,($C076)
+ ld c,a
+ ld a,($C003)
+ ld b,a
+M_loop: ld a,(hl+)
+ ld d,a
+ swap a
+ and $0F
+ scf
+ adc a,b
+ ld b,a
+ inc e
+ cp c
+ jp c,M_loop
+ ld ($C003),a
+ ld a,d
+ and $0F
+ ld ($C002),a
+ ld d,0
+ pop bc
+ jp L0_8935
+M_slow:
+SLOW""", bank=0)

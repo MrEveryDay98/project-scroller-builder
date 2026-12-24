@@ -659,11 +659,271 @@ cell2: bit 1,b
 cell3: and 3
  call attr_bits
  ld e,a
- ret
+ jr cell_dark
 cell_black: ld d,$F4
  xor a
  call attr_bits
  ld e,a
+ jr cell_dark
+cell_dark: ld a,($CADB)
+ cp 5
+ ret nz
+ set 2,e
+ ret
+cold_fresh: ldh a,($A1)
+ and a
+ jr z,fr_lit
+ xor a
+ ld ($CEFE),a
+ ret
+fr_lit: ldh a,($A3)
+ inc a
+ ret nz
+ ld a,($CEFE)
+ dec a
+ ld ($CEFE),a
+ ld b,a
+ ld a,($CEFC)
+ add a,b
+ ld c,a
+ ldh a,($9D)
+ ld b,a
+ ld a,c
+ sub b
+ and 31
+ add a,b
+ and 63
+ ldh ($A3),a
+ ret
+cold_panel: ldh a,($A1)
+ and a
+ jr nz,pn_forget
+ ld a,($C74C)
+ cp 2
+ jr c,pn_close
+ ld a,1
+ ldh ($BA),a
+ ld a,($C524)
+ and a
+ ret z
+ cp 6
+ jr nc,pn_open
+ cp 2
+ ret nz
+ ld a,($C72C)
+ add a,$78
+ ld c,a
+ ld a,($C72A)
+ adc a,0
+ and 1
+ rrca
+ srl c
+ srl c
+ srl c
+ rrca
+ rrca
+ or c
+ and $3E
+ ld ($CE3E),a
+ ldh a,($99)
+ add a,28
+ rrca
+ rrca
+ rrca
+ and 31
+ ld ($CEFC),a
+ ldh a,($9A)
+ add a,27
+ rrca
+ rrca
+ rrca
+ and 31
+ ld ($CEFD),a
+ call pn_shape
+ xor a
+ jr pn_all
+pn_open: ld a,($CE3F)
+ and a
+ ret nz
+ inc a
+ ld ($CE3F),a
+ ld b,12
+ jr pn_blast
+pn_close: ld a,($CE3F)
+ and a
+ jr z,pn_forget
+ ld b,2
+ call pn_blast
+ ld a,14
+ ld ($CEFE),a
+pn_forget: xor a
+ ld ($CE3F),a
+ ldh ($BA),a
+ ret
+pn_blast: ldh a,($44)
+ sub 90
+ cp 14
+ jr nc,pn_blast
+ ld a,b
+pn_all: ldh ($8B),a
+ ldh a,($4F)
+ push af
+ ld c,0
+pn_row: ld a,($CEFD)
+ add a,c
+ and 31
+ rrca
+ rrca
+ rrca
+ ld l,a
+ and 3
+ or $98
+ ld h,a
+ ld a,l
+ and $E0
+ ld l,a
+ ld a,($CEFC)
+ or l
+ ld l,a
+ ldh a,($8B)
+ and a
+ jr nz,pn_known
+ ld a,2
+pn_known: add a,c
+ rrca
+ rrca
+ rrca
+ ld e,a
+ and 3
+ or $9C
+ ld d,a
+ ld a,e
+ and $E0
+ ld e,a
+ xor a
+ ldh ($4F),a
+ call pn_line
+ ld a,1
+ ldh ($4F),a
+ call pn_line
+ inc c
+ ld a,c
+ cp 8
+ jr nz,pn_row
+ pop af
+ ldh ($4F),a
+ ret
+pn_line: push bc
+ push de
+ push hl
+ ld c,14
+ ldh a,($8B)
+ and a
+ jr z,pn_keep
+pn_cell: di
+pn_w1: ldh a,($41)
+ and 2
+ jr nz,pn_w1
+ ld a,(de)
+ ld (hl),a
+ ei
+ inc e
+ ld a,l
+ ld b,a
+ inc a
+ xor b
+ and 31
+ xor b
+ ld l,a
+ dec c
+ jr nz,pn_cell
+ jr pn_done
+pn_keep: di
+pn_w2: ldh a,($41)
+ and 2
+ jr nz,pn_w2
+ ld a,(hl)
+ ld (de),a
+ ei
+ inc e
+ ld a,l
+ ld b,a
+ inc a
+ xor b
+ and 31
+ xor b
+ ld l,a
+ dec c
+ jr nz,pn_keep
+pn_done: pop hl
+ pop de
+ pop bc
+ ret
+pn_shape: ldh a,($4F)
+ push af
+ xor a
+ call attr_bits
+ or $84
+ ld e,a
+ ld b,0
+pn_side: ld a,b
+ add a,12
+ rrca
+ rrca
+ rrca
+ ld l,a
+ and 3
+ or $9C
+ ld h,a
+ ld a,l
+ and $E0
+ ld l,a
+ push bc
+ ld a,b
+ ld bc,$CAF4
+ ld d,$CC
+ and a
+ jr z,pn_edge
+ cp 7
+ jr nz,pn_go
+pn_edge: ld c,$CB
+ ld d,$CA
+pn_go: ld b,d
+ call pn_set
+ ld b,c
+ ld a,12
+pn_more: push af
+ call pn_set
+ pop af
+ dec a
+ jr nz,pn_more
+ ld b,d
+ call pn_set
+ pop bc
+ inc b
+ ld a,b
+ cp 8
+ jr nz,pn_side
+ pop af
+ ldh ($4F),a
+ ret
+pn_set: di
+ xor a
+ ldh ($4F),a
+pn_w3: ldh a,($41)
+ and 2
+ jr nz,pn_w3
+ ld (hl),b
+ ld a,1
+ ldh ($4F),a
+pn_w4: ldh a,($41)
+ and 2
+ jr nz,pn_w4
+ ld (hl),e
+ xor a
+ ldh ($4F),a
+ ei
+ inc l
  ret
 cold_sprites: ld hl,$C200
  ld a,($CBF6)

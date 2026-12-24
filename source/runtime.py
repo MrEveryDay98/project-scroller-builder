@@ -12,7 +12,8 @@ colours changed; $AF everything has to be copied again. $B0 pieces of the status
 $B1 layout of the menu on the screen (layouts.py), 0 for none; $B2 its next row to copy. $B3 the title's lower half is shown from the second
 map, $B4 its next row, $B5 $2000 as it was when
 the scroll was set, $B6/$B8 the address of that half, $B7 its
-first row of 60, $B9 its second byte follows. $BA someone is talking. $BC/$BB banks that hold the data of the NES bank's first and
+first row of 60, $B9 its second byte follows. $BA someone is talking: the text box is drawn into the scene (cold_panel in layouts.py; $CE3E its column
+on the NES screen, $CE3F it is shown, $CEFC/$CEFD its place on the map, $CEFE columns to copy again). $BC/$BB banks that hold the data of the NES bank's first and
 second half, $BD/$BE those of bank 7. $BF a window is open, being
 opened or closed: the scene behind it stays as it is. $C0 updates until a new picture is shown; until then
 nothing is drawn, updates follow each other at once ($C2 set: one without sound, which keeps to the screen's pace) and
@@ -958,9 +959,14 @@ w2007_tile: ld a,h
  jr nc,wt_bar
  ld a,8
  ldh ($B0),a
-wt_bar: ldh a,($BF)
+wt_bar: ld a,($CE3F)
+ and a
+ call nz,panel_put
+ ldh a,($BF)
  and a
  jr nz,w2007_out
+ call hidden
+ jr c,w2007_out
  ldh a,($9D)
  ld b,a
  ld a,l
@@ -1003,6 +1009,88 @@ w2007_down: ldh a,($94)
  inc a
  ldh ($93),a
  pop af
+ ret
+hidden: ldh a,($BA)
+ and a
+ ret z
+ ld a,h
+ and 3
+ jr z,hd_first
+ dec a
+ ret nz
+ scf
+ ret
+hd_first: ld a,l
+ cp $C0
+ ccf
+ ret
+hidden_attr: ldh a,($BA)
+ and a
+ ret z
+ ld a,l
+ sub $C8
+ cp $18
+ ret
+panel_put: ld a,($C524)
+ cp 10
+ ret nc
+ push hl
+ ld a,($CE3E)
+ ld b,a
+ ld a,l
+ and 31
+ bit 2,h
+ jr z,pp_page
+ or 32
+pp_page: sub b
+ dec a
+ and 63
+ cp 12
+ jr nc,pp_out
+ inc a
+ ld b,a
+ ld a,l
+ rlca
+ rlca
+ rlca
+ and 7
+ ld l,a
+ ld a,h
+ and 3
+ add a,a
+ add a,a
+ add a,a
+ or l
+ sub 8
+ cp 6
+ jr nc,pp_out
+ inc a
+ ld l,a
+ ld a,($CEFD)
+ add a,l
+ and 31
+ rrca
+ rrca
+ rrca
+ ld l,a
+ and 3
+ or $98
+ ld h,a
+ ld a,($CEFC)
+ add a,b
+ and 31
+ ld b,a
+ ld a,l
+ and $E0
+ or b
+ ld l,a
+ di
+pp_wait: ldh a,($41)
+ and 2
+ jr nz,pp_wait
+ ld (hl),c
+ ei
+pp_out: pop hl
  ret
 w2007_row: ld a,h
  and 3
@@ -1083,7 +1171,10 @@ tl_wait: ldh a,($41)
  ei
  pop de
  ret
-wr_attr: ld a,l
+wr_attr: ld a,($CE34)
+ cp 5
+ jr z,wr_block
+ ld a,l
  and $38
  rrca
  bit 2,h
@@ -1098,6 +1189,96 @@ wr_page: ld b,a
  ld a,b
  ldh ($AE),a
  jr w2007_out
+wr_block: push de
+ ld a,(hl)
+ ldh ($8A),a
+ ld a,l
+ and 7
+ add a,a
+ add a,a
+ ld c,a
+ ld a,l
+ and 8
+ swap a
+ or c
+ ld c,a
+ ld a,l
+ and $30
+ swap a
+ ld b,a
+ ld a,h
+ and 4
+ or b
+ or $D0
+ ld b,a
+ ld e,4
+wb_row: push bc
+ ld h,b
+ ld l,c
+ call rowof
+ call rowaddr
+ pop bc
+ push bc
+ jr c,wb_next
+ ld a,c
+ and 31
+ or l
+ ld l,a
+ ld a,e
+ cp 3
+ ldh a,($8A)
+ jr nc,wb_top
+ swap a
+wb_top: push de
+ ld e,a
+ call wb_two
+ ld a,e
+ rrca
+ rrca
+ call wb_two
+ pop de
+wb_next: pop bc
+ ld a,c
+ add a,32
+ ld c,a
+ jr nc,wb_low
+ inc b
+wb_low: ld a,b
+ and 3
+ cp 3
+ jr nz,wb_more
+ ld a,c
+ cp $C0
+ jr nc,wb_done
+wb_more: dec e
+ jr nz,wb_row
+wb_done: pop de
+ jr w2007_out
+wb_two: and 3
+ or 8
+ ld d,a
+ call wb_cell
+wb_cell: ld a,(bc)
+ push hl
+ ld l,a
+ ld h,$CD
+ ld a,(hl)
+ pop hl
+ and a
+ jr nz,wb_own
+ di
+ ld a,1
+ ldh ($4F),a
+wb_wait: ldh a,($41)
+ and 2
+ jr nz,wb_wait
+ ld (hl),d
+ xor a
+ ldh ($4F),a
+ ei
+wb_own: inc c
+ inc l
+ ret
 rowof: ld a,l
  rlca
  rlca
@@ -1315,7 +1496,9 @@ cr_one: ldh a,($41)
  ret
 w2007_h: call ntplace
  jr w2007_to
-w2007_attr: ld a,8
+w2007_attr: call hidden_attr
+ jr c,w2007_out
+ ld a,8
  ldh ($B0),a
  ldh a,($BF)
  and a
@@ -1821,28 +2004,7 @@ st_untitled:
  ldh ($42),a
  pop af
  reti
-st_bar: ldh a,($D5)
- and a
- jr z,st_field
- ldh a,($45)
- cp 95
- jr z,st_field
- ld a,$97
- ldh ($40),a
- push bc
- ldh a,($D6)
- ld b,a
- ldh a,($D1)
- sub b
- add a,76
- ldh ($43),a
- pop bc
- ld a,32
- ldh ($42),a
- ld a,95
- ldh ($45),a
- pop af
- reti
+st_bar:
 st_field:
  ld a,$97
  ldh ($40),a
@@ -1910,7 +2072,7 @@ hc2: ld a,(hl)
 hc3: ld a,b
  and 3
  call attr_bits
- or $80
+ or $84
  ld b,a
  ld l,e
  ld h,$9C
@@ -1991,8 +2153,6 @@ show: di
  ldh ($D3),a
  ldh a,($B3)
  ldh ($D4),a
- ldh a,($BA)
- ldh ($D5),a
  ldh a,($9B)
  ldh ($D6),a
  call still
@@ -2398,6 +2558,12 @@ to_low: call farcall
 to_narrow: call farcall
  db COLDBANK
  dw cold_narrow
+to_fresh: call farcall
+ db COLDBANK
+ dw cold_fresh
+to_panel: call farcall
+ db COLDBANK
+ dw cold_panel
 to_choose: call farcall
  db COLDBANK
  dw cold_choose
@@ -2412,9 +2578,20 @@ fe_side: ld a,($C74C)
  ld a,0
  jr c,fe_quiet
  inc a
-fe_quiet: ldh ($BA),a
- ldh a,($BF)
+fe_quiet: ld b,a
+ ld a,($CEFE)
  and a
+ ld a,b
+ push bc
+ call nz,to_fresh
+ pop bc
+ ldh a,($BA)
+ or b
+ call nz,to_panel
+ ldh a,($BA)
+ ld b,a
+ ldh a,($BF)
+ or b
  call z,camera
  ldh a,($9C)
  sub 16
@@ -2884,23 +3061,10 @@ cam2: ld a,($C0CC)
 cam3: cp 97
  jr c,cam4
  ld a,96
-cam4: ld b,a
- ldh a,($BA)
- and a
- ld a,b
- jr z,cam_set
- cp 24
- jr nc,cam_set
- ld a,24
-cam_set: ld c,$9B
+cam4: ld c,$9B
  call approach
- ldh a,($BA)
- and a
- ld b,64
- jr z,cam_calm
- ld b,88
-cam_calm: ld a,($C029)
- sub b
+ ld a,($C029)
+ sub 64
  jr nc,cam5
  xor a
 cam5: cp 32

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Scroller</title>
+<style>
+:root {
+  --forest: #2a2350; --deep: #171233; --ink: #1a1510; --tan: #f7dfae; --paper: #fdf1d3;
+  --dim: #6a5638; --red: #bf2a20; --red-dark: #8c1a13; --leaf: #4b55a8; --rule: #d9b877;
+  --step: 4px;
+}
+* { box-sizing: border-box; }
+html { background: var(--forest); color: var(--ink); }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 56px; }
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+header { color: var(--tan); display: grid; grid-template-columns: 1fr auto; gap: 8px 40px; align-items: end; margin-bottom: 28px; }
+h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1; font-weight: 800; letter-spacing: -.025em; }
+header p { max-width: 34em; }
+.promise { max-width: 17em; padding-left: 16px; border-left: var(--step) solid var(--leaf); font-size: 15px; }
+
+/* corners cut in one square step, as the boxes of the Game Boy have them */
+.box { background: var(--tan); padding: 28px; margin-bottom: 16px;
+  clip-path: polygon(0 var(--step), var(--step) var(--step), var(--step) 0, calc(100% - var(--step)) 0,
+    calc(100% - var(--step)) var(--step), 100% var(--step), 100% calc(100% - var(--step)),
+    calc(100% - var(--step)) calc(100% - var(--step)), calc(100% - var(--step)) 100%, var(--step) 100%,
+    var(--step) calc(100% - var(--step)), 0 calc(100% - var(--step))); }
+h2 { font-size: 23px; line-height: 1.2; font-weight: 750; letter-spacing: -.01em; }
+.lead { color: var(--dim); margin-top: 4px; }
+
+.game { display: grid; grid-template-columns: 240px 1fr; gap: 28px 36px; margin-top: 24px; align-items: start; }
+.game ul { margin: 0; padding-left: 20px; }
+.game li { margin-top: 6px; max-width: 40em; }
+.game li:first-child { margin-top: 0; }
+.slot { display: flex; flex-direction: column; min-width: 0; }
+.pick { appearance: none; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; display: block; width: 100%; }
+.pick:focus-visible, .save:focus-visible, .go:focus-visible, .link:focus-visible { outline: 3px solid var(--leaf); outline-offset: 4px; }
+.well { height: 148px; display: grid; place-items: end center; background: var(--rule); overflow: hidden;
+  box-shadow: inset 0 var(--step) 0 #b8955a, inset 0 calc(-1 * var(--step)) 0 var(--ink); }
+.pick:hover .well { background: #e3c589; }
+.cart { position: relative; width: 104px; height: 116px; border-radius: 6px 6px 0 0; border: 2px dashed #7d6238; border-bottom: 0;
+  transform: translateY(14px); transition: transform .28s cubic-bezier(.3, 1.4, .5, 1); }
+.cart::before { content: ""; position: absolute; inset: 26px 14px 30px; border: 2px dashed #7d6238; border-radius: 3px; }
+.cart.nes { width: 116px; height: 128px; border-radius: 3px 3px 0 0; }
+.cart.nes::before { inset: 12px 12px 26px 38px; }
+.full .cart { background: var(--shell); border: 2px solid var(--ink); border-bottom: 0; transform: none; }
+.full .cart:not(.nes)::before { inset: 26px 14px 14px; }
+.full .cart::before { background: var(--label); border: 2px solid var(--ink); }
+.full .cart::after { content: ""; position: absolute; inset: 9px 24px auto; height: 7px; border-radius: 4px; background: rgba(0, 0, 0, .28); }
+.full .cart.nes::after { inset: 12px auto 26px 9px; width: 18px; height: auto; border-radius: 0;
+  background: repeating-linear-gradient(rgba(0, 0, 0, .3) 0 3px, transparent 3px 9px); }
+.slot h3 { font-size: 16px; line-height: 1.25; font-weight: 700; margin-top: 12px; }
+.slot .what { color: var(--dim); font-size: 14px; line-height: 1.4; margin-top: 4px; }
+.slot .state { font-size: 14px; line-height: 1.4; margin-top: 4px; font-weight: 600; }
+.slot.full .state { color: #333c86; }
+.link { appearance: none; border: 0; background: none; padding: 4px 0; align-self: flex-start; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; color: var(--dim); }
+.sum { margin-top: auto; padding-top: 10px; font-size: 13px; line-height: 1.4; color: var(--dim); }
+.sum code { display: block; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); max-width: 17ch; }
+.tick { display: inline-block; width: 6px; height: 11px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(42deg); margin: 0 8px 1px 3px; }
+#trouble { margin-top: 20px; padding: 12px 16px; background: var(--paper); border-left: var(--step) solid var(--red); }
+#trouble p + p { margin-top: 6px; }
+
+.notice { padding: 14px 20px; margin-bottom: 16px; background: var(--paper); border-left: calc(2 * var(--step)) solid var(--red); }
+.changes h3 { font-size: 16px; line-height: 1.25; font-weight: 700; margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--rule); }
+.changes ul { margin: 6px 0 0; padding-left: 20px; }
+.changes li { margin-top: 4px; max-width: 44em; }
+
+.finish { display: grid; grid-template-columns: auto 1fr; gap: 12px 28px; align-items: center; background: var(--ink); color: var(--tan); }
+.go, .save { appearance: none; border: 0; background: var(--red); color: #fff; font-size: 19px; font-weight: 750; padding: 16px 32px; cursor: pointer;
+  box-shadow: inset 0 calc(-1 * var(--step)) 0 var(--red-dark), inset 0 var(--step) 0 #dd5a4c; }
+.go:hover:not(:disabled), .save:hover { background: #cf3529; }
+.go:active:not(:disabled), .save:active { box-shadow: inset 0 var(--step) 0 var(--red-dark); }
+.go:disabled { background: #4b4033; color: #c0ac84; box-shadow: none; cursor: default; }
+#status strong { display: block; font-size: 18px; line-height: 1.3; }
+#status .small { font-size: 15px; color: #d3bd90; }
+.bar { height: 16px; background: #43382b; margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: repeating-linear-gradient(90deg, #7ec850 0 12px, #1a1510 12px 14px); transition: width .4s linear; }
+footer { color: #c3bfe0; font-size: 14px; max-width: 62em; margin-top: 24px; }
+#over { position: fixed; inset: 12px; border: 8px dashed var(--tan); background: rgba(23, 18, 51, .84); color: var(--tan); display: grid; place-items: center; font-size: clamp(26px, 5vw, 44px); font-weight: 800; pointer-events: none; z-index: 5; }
+
+@media (max-width: 820px) {
+  main { padding: 28px 14px 40px; }
+  header { grid-template-columns: 1fr; gap: 14px; }
+  .promise { max-width: none; }
+  .game { grid-template-columns: 1fr; }
+  .box { padding: 22px 18px; }
+  .finish { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Project Scroller</h1>
+      <p style="margin-top:14px">Turn your own NES copy of Zelda II into a Game Boy Color ROM, with the improvements of the fan patch Zelda 2 Redux.</p>
+    </div>
+    <p class="promise">Everything happens on this computer. Your game is never uploaded.</p>
+  </header>
+
+  <p class="notice"><strong>Tested in emulators only so far.</strong> A program has played this version from start to finish. Nobody has tried it on a real Game Boy Color yet.</p>
+
+  <section class="box" aria-labelledby="games">
+    <h2 id="games">Add your game</h2>
+    <p class="lead">Drop the file anywhere on this page, or click the cartridge. ROMs and zip files both work.</p>
+    <div class="game">
+      <div class="slot" id="slot">
+        <button type="button" class="pick" id="pick">
+          <div class="well"><div class="cart nes" style="--shell:#c9a13b;--label:#8c1a13"></div></div>
+          <h3>Zelda II: The Adventure of Link</h3>
+        </button>
+        <p class="state" id="state" hidden></p>
+        <button type="button" class="link" id="remove" hidden>Remove</button>
+        <p class="sum">MD5, US version<code id="md5"></code></p>
+      </div>
+      <ul>
+        <li>Use an unmodified US copy. The page applies Redux by itself, and downloads the patch from its authors' GitHub when you build.</li>
+        <li>The picture is full size, and follows Link.</li>
+        <li>START opens a full-screen menu where you can save, change options or quit.</li>
+        <li>OPTIONS has 25 settings, such as faster running, a longer sword, enemy difficulty and the color scheme.</li>
+      </ul>
+    </div>
+    <div id="trouble" role="alert" hidden></div>
+    <input type="file" id="file" multiple hidden accept=".nes,.zip,.bps,.ips">
+  </section>
+
+  <section class="box finish" aria-label="Build">
+    <div>
+      <button class="go" id="go" type="button" disabled>Build ROM</button>
+      <button class="save" id="save" type="button" hidden>Save ROM</button>
+    </div>
+    <div id="status" aria-live="polite"></div>
+  </section>
+
+  <section class="box changes" aria-labelledby="changes">
+    <h2 id="changes">Changelog</h2>
+    <h3>December 24, 2026</h3>
+    <ul>
+      <li>The Thunderbird leaves its key when Thunder beats it. In the original, that locks you in the room.</li>
+      <li>First version of this page.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>A fan project, not connected with Nintendo. <a href="https://github.com/ShadowOne333/Zelda2-Redux" style="color:inherit">Zelda 2 Redux</a> is by ShadowOne333 and its contributors (GPL version 3). Runs on <a href="https://github.com/pyodide/pyodide" style="color:inherit">Pyodide</a>, a version of Python for the browser (Mozilla Public License 2.0), and uses <a href="https://github.com/mnaberez/py65" style="color:inherit">py65</a> (BSD license). This page is free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" style="color:inherit">GNU GPL version 3</a>, with no warranty; its <a href="https://github.com/MrEveryDay98/project-scroller-builder" style="color:inherit">source code</a> is on GitHub.</p>
+  </footer>
+</main>
+<div id="over" hidden>Drop your game here</div>
+<noscript><p style="color:#fff;padding:20px">This page needs JavaScript to build the ROM.</p></noscript>
+
+<script type="text/plain" id="worker">/*WORKER*/</script>
+<!--PARTS-->
+<script>/*MAIN*/</script>
+</body>
+</html>

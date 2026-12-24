@@ -10,15 +10,17 @@ HEADER = bytes.fromhex("4e45531a081012000000000000000000")
 BPS = "Zelda2_Redux.bps"
 EXTRA = sorted({f + ".ips" for _, _, others, _ in OPTIONS for _, files in others for f in files})
 COMMIT = "18c3e21fb62fb7085adf045b266e9195edfe0bf1"
-SOURCE = f"https://raw.githubusercontent.com/ShadowOne333/Zelda2-Redux/{COMMIT}/patches/"
+PLACES = (f"https://raw.githubusercontent.com/ShadowOne333/Zelda2-Redux/{COMMIT}/patches/",
+          f"https://cdn.jsdelivr.net/gh/ShadowOne333/Zelda2-Redux@{COMMIT}/patches/")            # the same files, for when GitHub refuses
+WHOLE = f"https://github.com/ShadowOne333/Zelda2-Redux/archive/{COMMIT}.zip"                    # for the player to add
 DIGEST = "6b50e1b0b8a2ab3785f69324f74b3026521062f1d79067af079bffc83c221285"                                                     # SHA-256 of all the patch files, in the order of wanted()
 FOLDER = "/patches"
 
 
 def wanted():
-    """[(name, address)] of the patch files."""
+    """[(name, addresses)] of the patch files."""
     from urllib.parse import quote
-    return [(n, SOURCE + quote(("" if n == BPS else "optional/") + n)) for n in [BPS] + EXTRA]
+    return [(n, [p + quote(("" if n == BPS else "optional/") + n) for p in PLACES]) for n in [BPS] + EXTRA]
 
 
 def crc(data, end): return int.from_bytes(data[len(data) + end:][:4], "little")

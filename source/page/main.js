@@ -7,7 +7,7 @@ const make = (tag, props = {}, ...inside) => {
 };
 
 const MD5 = "764d36fa8a2450834da5e8194281035a";
-let game = null, trouble = "", other = [], files = [], patched = false;
+let game = null, trouble = "", other = [], files = [], whole = "", patched = false, patching = "";
 let ready = false, broken = "", checking = 0, building = false, rom = null;
 
 // --- the builder ------------------------------------------------------------------
@@ -43,6 +43,7 @@ async function begin() {
   if (answer.error) { broken = "The builder couldn't start in this browser. Try another one."; console.error(answer.details); }
   ready = !answer.error;
   files = answer.files || [];
+  whole = answer.whole;
   show();
 }
 
@@ -69,18 +70,36 @@ async function add(list) {
     stale();
   }
 }
-async function patch() {             // from the place where Redux's authors publish it; nothing is sent
+const got = new Set(), pause = (ms) => new Promise((done) => setTimeout(done, ms));
+async function fetched(name, addresses) {
+  const why = new Set();
+  for (let turn = 0; turn < 4; turn++) {
+    const address = addresses[turn % addresses.length];
+    if (turn > 1) await pause(1500 * (turn - 1));
+    try {
+      const answer = await fetch(address, { signal: AbortSignal.timeout?.(20000) });
+      if (answer.ok) return await answer.arrayBuffer();
+      why.add(`${new URL(address).host} answered ${answer.status}`);
+    } catch (e) { why.add(`${new URL(address).host} couldn't be reached`); }
+    console.warn(name + ": " + [...why].pop());
+  }
+  throw new Error([...why].join(", "));
+}
+async function patch() {             // from the place where Redux's authors publish it; nothing is sent. What is here already stays
+  patching = "";
   if (patched) return true;
-  let done = 0;
+  const left = files.filter(([name]) => !got.has(name));
   try {
-    await Promise.all(files.map(async ([name, address]) => {
-      const answer = await fetch(address);
-      if (!answer.ok) throw new Error(name + ": " + answer.status);
-      const data = await answer.arrayBuffer();
-      ({ patched } = await ask("identify", { name, data }, [data]));
-      progress(.02 * ++done / files.length, "Getting the Redux patch");
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      for (let one; (one = left.shift());) {
+        const [name, addresses] = one, data = await fetched(name, addresses);
+        ({ patched } = await ask("identify", { name, data }, [data]));
+        got.add(name);
+        progress(.02 * got.size / files.length, `Getting the Redux patch, ${got.size} of ${files.length}`);
+      }
     }));
-  } catch (e) { console.error(e); }
+    if (!patched) { patching = "the files aren't the expected version"; got.clear(); }
+  } catch (e) { patching = e.message; left.length = 0; }
   return patched;
 }
 
@@ -106,12 +125,16 @@ function show() {
   $("go").disabled = !ready || building || checking > 0 || !game;
   if (building) return;
   if (broken) say("The builder can't run", broken);
-  else if (rom) say("Your ROM is ready", "2 MB. Open it in a Game Boy Color emulator.");
-  else if (trouble) say("The ROM couldn't be built", trouble);
+  else if (rom) say("Your ROM is ready", "2 MB. Play it in a Game Boy Color emulator, or on a real one with a flash cartridge.");
+  else if (trouble === "patch" && !patched) {
+    say("The Redux patch couldn't be downloaded", "Reason: " + patching + ". Click Build ROM to try again, or ");
+    $("status").lastChild.append(make("a", { href: whole, textContent: "download Redux as a zip" }), " and drop the zip on this page. You don't need to open it.");
+  }
+  else if (trouble && trouble !== "patch") say("The ROM couldn't be built", trouble);
   else if (checking > 0) say(ready ? "Checking your file" : "Getting the builder ready", "Your file is checked as soon as it is.");
   else if (!game) say("Add Zelda II to begin", ready ? "" : "The builder is getting ready in the meantime.");
   else if (!ready) say("Getting the builder ready", "This takes a few seconds.");
-  else say("Ready to build", "This takes about half a minute.");
+  else say("Ready to build", patched ? "The Redux patch is here too. This takes about half a minute." : "This takes about half a minute.");
 }
 
 $("go").onclick = async () => {
@@ -119,7 +142,7 @@ $("go").onclick = async () => {
   trouble = "";
   show();
   $("status").replaceChildren(make("strong", { textContent: "Starting" }), make("div", { className: "bar" }, make("i")));
-  if (!await patch()) trouble = "The Redux patch couldn't be downloaded. Check the connection and try again, or download Zelda2-Redux from GitHub as a zip and drop it here.";
+  if (!await patch()) trouble = "patch";
   else {
     const answer = await ask("build");
     if (answer.error) { trouble = answer.error; console.error(answer.details); }

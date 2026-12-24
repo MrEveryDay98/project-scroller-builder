@@ -41,7 +41,7 @@ let game = null;
 const jobs = {
   async start({ parts }) {
     await start(parts);
-    return { files: page.wanted().toJs() };
+    return { files: page.wanted().toJs(), whole: page.WHOLE };
   },
   identify({ name, data }) {
     const found = page.identify(py.toPy(new Uint8Array(data)).tobytes(), name);

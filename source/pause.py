@@ -8,7 +8,8 @@ $CA20 and, for the map, $CE00 (schemes.py; lists at $6800, the map's at $6D00). 
 $CBF0 1 the scene fades out, 2 draw, 3 the menu fades in, 4 it is open, 5 it fades out, 6 the scene fades in. $CBF1 updates in this state, $CBF2 darkness of the picture 0 to 4, $CBF3 the cursor is on SAVE (1), QUIT (2), YES (3), NO (4) or MAP (5),
 $CBF4 buttons before, $CBF5 buttons for the game, $CBF6 the cursor is on OPTIONS, $CBF7 buttons that the game does not
 see until they are let go, $CBF8 buttons now, $CBF9 QUIT was chosen, $CBFA OPTIONS was chosen, $CBFC the map's four more palettes are ready,
-$CBFD the map (worldmap.py) is up in place of the menu.
+$CBFD the map (worldmap.py) is up in place of the menu, $CBFE updates
+until the menu closes by itself after saving; until then SAVED flashes and a tune plays: update, volume and fade, pitch.
 
 A saved game goes on in the town or palace it was saved in, or else in the last town. place at $400F runs when the
 game's mode changes: it remembers the places entered from the map, and when a saved game has begun it hands the place to
@@ -175,7 +176,53 @@ pt_map: call to_mtick
  ld ($CBFD),a
  ld a,2
  jr pt_state
-pt_open: ld a,($CBFD)
+pt_saved: dec a
+ ld ($CBFE),a
+ jr z,pt_close
+ ld b,a
+ ld hl,jingle
+pt_tune: ld a,(hl+)
+ cp b
+ jr z,pt_note
+ inc hl
+ inc hl
+ and a
+ jr nz,pt_tune
+ jr pt_flash
+pt_note: xor a
+ ldh ($10),a
+ ld a,$80
+ ldh ($11),a
+ ld a,(hl+)
+ ldh ($12),a
+ ld a,(hl)
+ ldh ($13),a
+ ld a,$87
+ ldh ($14),a
+pt_flash: ld a,b
+ and 7
+ ret nz
+ bit 3,b
+ ld d,5
+ jr z,pt_gold
+ dec d
+pt_gold: ldh a,($4F)
+ push af
+ ld a,1
+ ldh ($4F),a
+ ld hl,SAVED_AT-1
+ ld b,6
+pt_word_on: ld a,d
+ call put
+ dec b
+ jr nz,pt_word_on
+ pop af
+ ldh ($4F),a
+ ret
+pt_open: ld a,($CBFE)
+ and a
+ jr nz,pt_saved
+ ld a,($CBFD)
  and a
  jr nz,pt_map
  ld a,($CBF4)
@@ -414,8 +461,8 @@ save: ld a,($C772)
  ld a,$A5
  ld (de),a
  call keep
- ld a,$10
- ld ($C0EF),a
+ ld a,65
+ ld ($CBFE),a
  ldh a,($4F)
  push af
  xor a
@@ -437,6 +484,7 @@ sv_copy: ld a,(hl+)
  dec b
  jr nz,sv_copy
  ret
+jingle: db 64,$C2,$83,59,$C2,$9D,54,$C2,$AC,49,$C4,$C1,0,0,0
 slots: dw MARK0,MAIN0,MORE0,MARK1,MAIN1,MORE1,MARK2,MAIN2,MORE2
 
 third: ld a,c
@@ -1593,6 +1641,6 @@ def source(chr_, nes_costs, slots, squares):
     code = re.sub(r"\bjr\b", "jp", CODE + flair.CODE)
     for name, table in ("MAIN", 0), ("MORE", 6), ("MARK", 24):
         for n in range(3): code = code.replace(f"{name}{n}", str(slots[table // 2 + n] + 0x4000))
-    for a, b in {"SAVED_AT": 0x9C02 + SAVE_ROW * 32, "ITEM_AT1": 0x9C01 + ITEM_ROW * 32, "ITEM_AT2": 0x9C21 + ITEM_ROW * 32, "ITEM_AT3": 0x9C03 + ITEM_ROW * 32, "SAVE_AT1": 0x9C01 + SAVE_ROW * 32, "SAVE_AT2": 0x9C02 + SAVE_ROW * 32, "SAVE_AT3": 0x9C0E + SAVE_ROW * 32, "SAVE_ROW": SAVE_ROW, "SPELL_ROW": SPELL_ROW, "HEART": at["heart"], "MAGIC": at["magic"], "DIGIT": at["0"], "ARROW": at["arrow"], "THE_END": 0xD000 + 24 * 32 + 24, "ITEMS": ITEM_ROW * 32 + 2 - 256, "COSTS": nes_costs - 0x4000, "RAWLOW": 0xCBC0, "SCHEME": CHOSEN + [o[0] for o in OPTIONS].index("COLORS"), "OPTION_AT": 5, **places}.items():
+    for a, b in {"SAVED_AT-1": 0x9C01 + SAVE_ROW * 32, "SAVED_AT": 0x9C02 + SAVE_ROW * 32, "ITEM_AT1": 0x9C01 + ITEM_ROW * 32, "ITEM_AT2": 0x9C21 + ITEM_ROW * 32, "ITEM_AT3": 0x9C03 + ITEM_ROW * 32, "SAVE_AT1": 0x9C01 + SAVE_ROW * 32, "SAVE_AT2": 0x9C02 + SAVE_ROW * 32, "SAVE_AT3": 0x9C0E + SAVE_ROW * 32, "SAVE_ROW": SAVE_ROW, "SPELL_ROW": SPELL_ROW, "HEART": at["heart"], "MAGIC": at["magic"], "DIGIT": at["0"], "ARROW": at["arrow"], "THE_END": 0xD000 + 24 * 32 + 24, "ITEMS": ITEM_ROW * 32 + 2 - 256, "COSTS": nes_costs - 0x4000, "RAWLOW": 0xCBC0, "SCHEME": CHOSEN + [o[0] for o in OPTIONS].index("COLORS"), "OPTION_AT": 5, **places}.items():
         code = re.sub(rf"\b{a}\b", str(b), code)
     return code + "\n" + "\n".join(f"{n}:\n" + "\n".join("db " + ",".join(map(str, d[i:i + 16])) for i in range(0, len(d), 16)) for n, d in data.items()), b"".join(bytes(t[y // 2 + (y & 1) * 8] for y in range(16)) for t in tiles).ljust(2048, b"\0") + b"".join(schemes.tables())

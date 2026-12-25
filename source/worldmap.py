@@ -125,7 +125,7 @@ def place(rooms, links, how=None, search=0):
 
 
 # $CBFD the map is up: 1 from the menu, 2 by SELECT, 3 the menu comes back after it. $CADC/$CADD scroll, $CADE/$CADF how far it goes, $CAEC/$CAED
-# the player on the map, $CAEE/$CAEF square and $CAF9/$CAFA room last looked at, $CAFB the picture: a part of the world, or 3 for a palace.
+# the player on the map, $CAEE/$CAEF square and $CAF9/$CAFA room last looked at, $CAFE part of the world, $CAFB the picture: a part of the world, or 3 for a palace.
 # The part with the mountains is shown without the empty sea in its south, so it begins two rows lower. Work memory bank 5 from $D100: what was seen, 38 bytes for each part of the world (a bit for each 4 by 4 squares), 8 for each of
 # the palaces' three sets of rooms. In the battery memory from $BA00, 144 bytes a saved game (kept and loaded by pause.py): the above, a mark and a sum, without which it
 # is not taken for a map.
@@ -629,6 +629,9 @@ m_watch: ldh a,($A1)
  jr z,wa_map
  cp $0B
  ret nz
+ ld hl,$CE24
+ ld a,($CE22)
+ call wa_around
  ld a,($C707)
  cp 3
  ret c
@@ -652,23 +655,27 @@ wa_new: ld (hl),a
 wa_map: ld a,($CE34)
  cp 5
  ret nz
+ ld hl,$C073
+ ld a,($C706)
+wa_around: ld ($CAFE),a
+ ld a,(hl+)
+ ld b,a
+ ld c,(hl)
  ld hl,$CAEE
- ld a,($C073)
  cp (hl)
  jr nz,wa_moved
  inc hl
- ld a,($C074)
+ ld a,c
  cp (hl)
  ret z
-wa_moved: ld hl,$CAEE
- ld a,($C073)
- ld (hl+),a
- ld a,($C074)
- ld (hl),a
- ld a,($C706)
+ dec hl
+wa_moved: ld (hl),b
+ inc hl
+ ld (hl),c
+ ld a,($CAFE)
  cp 3
  ret nc
- ld a,($C073)
+ ld a,b
  sub 34
  ld d,a
  ld b,3
@@ -676,7 +683,7 @@ wa_row: push bc
  ld a,d
  cp 75
  jr nc,wa_off
- ld a,($C074)
+ ld a,($CAEF)
  sub 4
  ld e,a
  ld b,3
@@ -701,7 +708,7 @@ wa_one: push bc
  and $3E
  add a,b
  ld b,a
- ld a,($C706)
+ ld a,($CAFE)
  call m_part
  ld a,l
  add a,b

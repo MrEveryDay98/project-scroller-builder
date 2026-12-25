@@ -87,7 +87,11 @@ def repair(nes):
     for c, branch in checks: left -= len(c) + 2; end += c + [branch, left]
     end += same
     if list(nes[call:call + 3]) != [0x20, 0x26, 0xE7] or any(v != 0xFF for v in nes[place:place + len(end)]): raise ValueError("this is not the program that the repair is for")
-    out = bytearray(nes); out[call + 1:call + 3] = (0xAF00).to_bytes(2, "little"); out[place:place + len(end)] = bytes(end); return bytes(out)
+    out = bytearray(nes); out[call + 1:call + 3] = (0xAF00).to_bytes(2, "little"); out[place:place + len(end)] = bytes(end)
+    # those who teach a spell rise four dots while they wave their wand, which looks as if they were not drawn in the right place
+    rise = 16 + 3 * 0x4000 + 0x1AD5
+    if out[rise:rise + 8] != b"\xC6\x00" * 4: raise ValueError("this is not the program that the repair is for")
+    out[rise:rise + 8] = b"\xEA" * 8; return bytes(out)
 
 
 class Options:

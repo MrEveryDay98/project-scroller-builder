@@ -676,7 +676,10 @@ cold_fresh: ldh a,($A1)
  xor a
  ld ($CEFE),a
  ret
-fr_lit: ldh a,($A3)
+fr_lit: ldh a,($BF)
+ and a
+ ret nz
+ ldh a,($A3)
  inc a
  ret nz
  ld a,($CEFE)

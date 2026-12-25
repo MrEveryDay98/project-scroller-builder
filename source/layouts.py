@@ -432,7 +432,7 @@ pb_now: and $10
  ret
 cold_refresh: ldh a,($B1)
  cp 7
- ret z
+ ret nc
  cp 6
  ld b,8
  jr nz,rf_open

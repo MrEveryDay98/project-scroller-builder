@@ -5,9 +5,10 @@ It has a bank of its own: pause_tick at $4000 runs at the end of every update wh
 when the controller is read, pause_row at $4006 adds OPTIONS to the screen that chooses a game, pause_options at $4009
 opens it, pause_colours at $400C turns the NES's colours into those at
 $CA20 and, for the map, $CE00 (schemes.py; lists at $6800, the map's at $6D00). Tiles at $6000.
-$CBF0 1 the scene fades out, 2 draw, 3 the menu fades in, 4 it is open, 5 it fades out, 6 the scene fades in. $CBF1 updates in this state, $CBF2 darkness of the picture 0 to 4, $CBF3 the cursor is on SAVE (1), QUIT (2), YES (3) or NO (4),
+$CBF0 1 the scene fades out, 2 draw, 3 the menu fades in, 4 it is open, 5 it fades out, 6 the scene fades in. $CBF1 updates in this state, $CBF2 darkness of the picture 0 to 4, $CBF3 the cursor is on SAVE (1), QUIT (2), YES (3), NO (4) or MAP (5),
 $CBF4 buttons before, $CBF5 buttons for the game, $CBF6 the cursor is on OPTIONS, $CBF7 buttons that the game does not
-see until they are let go, $CBF8 buttons now, $CBF9 QUIT was chosen, $CBFA OPTIONS was chosen, $CBFC the map's four more palettes are ready.
+see until they are let go, $CBF8 buttons now, $CBF9 QUIT was chosen, $CBFA OPTIONS was chosen, $CBFC the map's four more palettes are ready,
+$CBFD the map (worldmap.py) is up in place of the menu.
 
 A saved game goes on in the town or palace it was saved in, or else in the last town. place at $400F runs when the
 game's mode changes: it remembers the places entered from the map, and when a saved game has begun it hands the place to
@@ -67,10 +68,26 @@ pt_out: call third
  jr darken
 pt_dark: ld a,2
  jr pt_state
-pt_draw: ld a,7
+pt_draw: ld a,($CBFD)
+ dec a
+ cp 2
+ jr nc,pt_menu
+ ld a,8
+ ldh ($B1),a
+ call to_mdraw
+ jr pt_drawn
+pt_menu: ld a,7
  ldh ($B1),a
  call draw
- ld a,4
+ ld a,($CBFD)
+ and a
+ jr z,pt_drawn
+ xor a
+ ld ($CBFD),a
+ ld a,5
+ ld ($CBF3),a
+ call cursor
+pt_drawn: ld a,4
  call shades
  ld a,($CBF8)
  ld ($CBF4),a
@@ -96,7 +113,11 @@ pt_away: call third
  cp 5
  jr nc,pt_gone
  jr shades
-pt_gone: xor a
+pt_gone: ld a,($CBFD)
+ and a
+ call nz,to_mclose
+ xor a
+ ld ($CBFD),a
  ldh ($B1),a
  call bar_again
  ld a,($CBF9)
@@ -132,7 +153,32 @@ pt_light: ld b,a
  and a
  ret nz
  jr pt_end
-pt_open: ld a,($CBF4)
+pt_map: call to_mtick
+ ld a,($CBF4)
+ cpl
+ ld b,a
+ ld a,($CBF8)
+ ld ($CBF4),a
+ and b
+ and $F0
+ ret z
+ ld a,$10
+ ld ($C0EF),a
+ ld a,($CBFD)
+ cp 2
+ ld a,5
+ jr z,pt_state
+ ld a,4
+ call shades
+ call to_mclose
+ ld a,3
+ ld ($CBFD),a
+ ld a,2
+ jr pt_state
+pt_open: ld a,($CBFD)
+ and a
+ jr nz,pt_map
+ ld a,($CBF4)
  cpl
  ld b,a
  ld a,($CBF8)
@@ -143,6 +189,8 @@ pt_open: ld a,($CBF4)
  ld a,($CBF3)
  cp 3
  jr c,pt_plain
+ cp 5
+ jr z,pt_plain
  ld a,b
  and $50
  jr nz,unask
@@ -160,6 +208,8 @@ pt_plain: ld a,b
  jr z,pt_spell
  bit 7,b
  jr z,pt_side_by
+ cp 5
+ jr z,pt_to_map
  dec a
  jr z,save
  dec a
@@ -170,27 +220,58 @@ pt_plain: ld a,b
  ld ($CBF9),a
 pt_close: ld a,5
  jr pt_state
+pt_to_map: ld a,$10
+ ld ($C0EF),a
+ ld a,4
+ call shades
+ ld a,1
+ ld ($CBFD),a
+ ld a,2
+ jr pt_state
 pt_side_by: ld a,b
  and 3
  jr z,pt_spell
+ ld c,2
+ rrca
  ld a,($CBF3)
- xor 3
+ jr c,pt_right
+ cp 1
+ jr z,pt_which_word
+ ld c,1
+ cp 5
+ jr z,pt_which_word
+ ld c,5
+ jr pt_which_word
+pt_right: cp 5
+ jr z,pt_which_word
+ ld c,1
+ cp 2
+ jr z,pt_which_word
+ ld c,5
+pt_which_word: ld a,c
  jr pt_word
 pt_spell: ld a,b
  and $2C
  ret z
  ld a,($CBF3)
- cp 1
- jr nz,pt_not_save
- bit 3,b
- jr nz,pt_moved
- ld a,2
- jr pt_word
-pt_not_save: cp 2
- jr nz,pt_moved
- bit 3,b
+ and a
  jr z,pt_moved
- ld a,1
+ ld c,1
+ bit 3,b
+ jr z,pt_lower
+ cp 1
+ jr z,pt_moved
+ cp 5
+ jr z,pt_which_word
+ ld c,5
+ jr pt_which_word
+pt_lower: ld c,5
+ cp 1
+ jr z,pt_which_word
+ ld c,2
+ cp 5
+ jr z,pt_which_word
+ jr pt_moved
 pt_word: ld ($CBF3),a
  ld a,$10
  ld ($C0EF),a
@@ -341,7 +422,7 @@ save: ld a,($C772)
  ldh ($4F),a
  ld hl,SAVED_AT
  ld de,saved_text
- ld b,10
+ ld b,5
 sv_text: ld a,(de)
  inc de
  call put
@@ -374,7 +455,13 @@ darken: ld b,a
  ld a,1
  ldh ($96),a
  ret
-shades: ld h,0
+shades: ld b,a
+ ld a,($CBFD)
+ dec a
+ cp 2
+ ld a,b
+ jp c,to_mshades
+ ld h,0
  add a,a
  add a,a
  add a,a
@@ -601,8 +688,12 @@ cu_line: call row_at
  cp 8
  jr c,cu_spell
  jr z,cu_word
- ld a,l
- add a,12
+ ld c,12
+ cp 9
+ jr z,cu_far
+ ld c,6
+cu_far: ld a,l
+ add a,c
  ld l,a
 cu_word: ld a,b
  sub 7
@@ -641,8 +732,8 @@ cu_put: push hl
  push bc
  ld a,b
  ld b,12
- cp 9
- jr nz,cu_colour
+ cp 8
+ jr c,cu_colour
  ld b,5
 cu_colour: ld a,d
  add a,4
@@ -652,7 +743,7 @@ cu_colour: ld a,d
  pop bc
  inc b
  ld a,b
- cp 10
+ cp 11
  jr nz,cu_row
  pop af
  ldh ($4F),a
@@ -775,7 +866,22 @@ pk_play: ldh a,($9E)
  ld c,a
  ld a,b
  ld ($CBF4),a
- ld a,($C736)
+ bit 4,c
+ jr z,pk_select
+ xor a
+ ld ($CBFD),a
+pk_select: bit 5,b
+ jr z,pk_begin
+ ld a,($CE34)
+ cp 5
+ jr nz,pk_begin
+ res 5,b
+ set 4,b
+ bit 5,c
+ jr z,pk_begin
+ ld a,2
+ ld ($CBFD),a
+pk_begin: ld a,($C736)
  and a
  jr nz,pk_no_file
  ldh a,($B1)
@@ -907,6 +1013,8 @@ pl_five: ld b,5
 keep: ld a,($C772)
  cp 3
  ret nc
+ call to_mkeep
+ ld a,($C772)
  call extra_at
  push hl
  call slot_sum
@@ -1003,6 +1111,7 @@ ss_1: ld a,(hl+)
 load: ld a,($C772)
  cp 3
  ret nc
+ call to_mclear
  call slot_sum
  ld a,($C772)
  ld b,3
@@ -1028,6 +1137,9 @@ lo_try: push bc
  pop hl
  pop af
  pop bc
+ push hl
+ call to_mload
+ pop hl
  inc hl
  inc hl
  inc hl
@@ -1470,12 +1582,12 @@ def source(chr_, nes_costs, slots, squares):
     grid[12][15], grid[12][17] = at["down"], at["up"]
     for n in range(8):
         for h in (0, 1): grid[ITEM_ROW + h][2 + 2 * n] = at["items"] + 2 * n + h; colour[ITEM_ROW + h][2 + 2 * n] = 6
-    write(SAVE_ROW, 2, "SAVE"); write(SAVE_ROW, 14, "QUIT")
+    write(SAVE_ROW, 2, "SAVE"); write(SAVE_ROW, 8, "MAP"); write(SAVE_ROW, 14, "QUIT")
     sets = [(0x0F, 0x30, 0x12, 0x16), (0x0F, 0x38, 0x17, 0x38), (0x0F, 0x16, 0x27, 0x30), (0x0F, 0x30, 0x12, 0x16)]; shades = b""
     for dark in range(5):
         for s in sets:
             for c in s: shades += sum((v * (4 - dark) // 4) << 5 * k for k, v in enumerate(rgb555(c))).to_bytes(2, "little")
-    data = {"menu_tiles": bytes(sum(grid, [])), "menu_attrs": bytes(sum(colour, [])), "menu_colours": shades, "options_text": bytes(letter(c) for c in "OPTIONS"), "saved_text": bytes(at[c] for c in "GAME SAVED"), "ask_text": bytes(at[c] for c in "ARE YOU SURE?YESNO"), "usual_map": schemes.USUAL}
+    data = {"menu_tiles": bytes(sum(grid, [])), "menu_attrs": bytes(sum(colour, [])), "menu_colours": shades, "options_text": bytes(letter(c) for c in "OPTIONS"), "saved_text": bytes(at[c] for c in "SAVED"), "ask_text": bytes(at[c] for c in "ARE YOU SURE?YESNO"), "usual_map": schemes.USUAL}
     more, places = flair.data(chr_, squares); data.update(more)
     # the three saved games: a mark, 50 bytes from $0777, 224 bytes from $0600; the addresses are in the game's own routine
     code = re.sub(r"\bjr\b", "jp", CODE + flair.CODE)

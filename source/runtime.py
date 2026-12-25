@@ -1729,6 +1729,8 @@ vblank: push af
  ldh a,($D3)
  and a
  jr z,vb_usual
+ cp 8
+ jr z,vb_map
  cp 7
  ld a,$9F
  jr nz,vb_layout
@@ -1738,6 +1740,15 @@ vb_layout: ldh ($40),a
  ldh ($43),a
  ldh ($42),a
  dec a
+ ldh ($45),a
+ jr vb_scrolled
+vb_map: ld a,$8F
+ ldh ($40),a
+ ld a,($CADC)
+ ldh ($43),a
+ ld a,($CADD)
+ ldh ($42),a
+ ld a,$FF
  ldh ($45),a
  jr vb_scrolled
 vb_usual: ldh a,($D0)
@@ -2316,6 +2327,7 @@ fe_pause: call to_tick
  jr fe_game
 fe_options: call to_file
 fe_game: call to_flair
+ call to_watch
  ld a,($C736)
  cp $0B
  ld a,0
@@ -2564,6 +2576,53 @@ to_fresh: call farcall
 to_panel: call farcall
  db COLDBANK
  dw cold_panel
+to_mdraw: call farcall
+ db MAPBANK
+ dw $4000
+to_mshades: call farcall
+ db MAPBANK
+ dw $4003
+to_mtick: call farcall
+ db MAPBANK
+ dw $4006
+to_mclose: call farcall
+ db MAPBANK
+ dw $4009
+to_watch: call farcall
+ db MAPBANK
+ dw $400C
+to_mkeep: call farcall
+ db MAPBANK
+ dw $400F
+to_mload: call farcall
+ db MAPBANK
+ dw $4012
+to_mclear: call farcall
+ db MAPBANK
+ dw $4015
+map_dma: ldh a,($FF)
+ push af
+ ld a,2
+ ldh ($FF),a
+ ld a,PICBANK
+ ld ($2000),a
+ ld a,b
+ ldh ($51),a
+ xor a
+ ldh ($52),a
+ ldh ($54),a
+ ld a,$10
+ ldh ($53),a
+ ld a,$FF
+ ldh ($55),a
+map_wait: ldh a,($55)
+ inc a
+ jr nz,map_wait
+ ldh a,($86)
+ ld ($2000),a
+ pop af
+ ldh ($FF),a
+ ret
 to_choose: call farcall
  db COLDBANK
  dw cold_choose

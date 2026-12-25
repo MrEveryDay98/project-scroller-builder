@@ -8,7 +8,7 @@ from options import OPTIONS
 GAME = "11333adb723a5975e0ecca3aee8f4747aa8d2d26"                       # SHA-1 of the US version, without the file header
 HEADER = bytes.fromhex("4e45531a081012000000000000000000")
 BPS = "Zelda2_Redux.bps"
-EXTRA = sorted({f + ".ips" for _, _, others, _ in OPTIONS for _, files in others for f in files})
+EXTRA = sorted({f + ".ips" for _, _, others, _ in OPTIONS for _, files in others for f in files if isinstance(f, str)})
 COMMIT = "18c3e21fb62fb7085adf045b266e9195edfe0bf1"
 PLACES = (f"https://raw.githubusercontent.com/ShadowOne333/Zelda2-Redux/{COMMIT}/patches/",
           f"https://cdn.jsdelivr.net/gh/ShadowOne333/Zelda2-Redux@{COMMIT}/patches/")            # the same files, for when GitHub refuses

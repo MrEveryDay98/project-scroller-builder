@@ -1914,6 +1914,9 @@ vb_again: ld a,($CAF8)
  ldh a,($8C)
  bit 7,a
  jr z,vb_paced
+ ld a,($C100)
+ bit 7,a
+ jr z,vb_paced
  ld a,($C736)
  and $FD
  cp 4
@@ -2421,6 +2424,16 @@ fe_no_menu:
  ldh ($9C),a
  jr fe_framed
 fe_not_end: ld a,($C736)
+ cp $0B
+ jr z,fe_dying
+ dec a
+ cp 3
+ jr nc,fe_alive
+fe_dying:
+ ld a,($C76C)
+ cp 2
+ jp z,fe_stay
+fe_alive: ld a,($C736)
  cp 3
  jr z,fe_menu
  cp $10
@@ -2652,7 +2665,7 @@ fe_quiet: ld b,a
  ldh a,($BF)
  or b
  call z,camera
- ldh a,($9C)
+fe_stay: ldh a,($9C)
  sub 16
  ldh ($9A),a
  ldh ($A9),a

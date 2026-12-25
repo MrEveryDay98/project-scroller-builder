@@ -2,7 +2,8 @@
 
 The builder applies every patch to the program on its own and finds the code of each result. A block that differs is
 translated in every version, and a choice made while the game runs comes before it. Tables, data read through pointers
-and graphics are chosen in the same way. The patches come from the user's copy of Redux; this file only names them."""
+and graphics are chosen in the same way. The patches come from the user's copy of Redux; this file only names them. A change
+made here is (place in the file, what is there, what to put there) in place of a patch's name."""
 import os
 from collections import defaultdict
 from itertools import product
@@ -39,6 +40,7 @@ OPTIONS = [
                         ("COLORS", ["Original Title Screen Palette"]), ("REWORK", ["Reworked Title Screen"])], 0),
     ("GRAPHICS", "REDUX", [("NEW", ["New GFX"]), ("NES", ["Original NES GFX"]), ("REVILITY", ["Revility Edition Sprites"])], 0),
     ("COLORS", "ORACLE", [("DX", []), ("NES", []), ("GREEN", []), ("GRAY", [])], 0),                              # schemes.py
+    ("DEATH FLASH", "OFF", [("ON", [(0x1C9FA, "07260726", "12162A16")])], 1),      # the colours that go by when Link dies: Redux made them milder, for people whom flashing light harms
 ]
 # These patches put a routine where today's Redux has one of its own: the first stops the game at a pause on the map, the
 # second breaks finding a Link doll. (NES bank, first and last address, empty place to put it)
@@ -100,11 +102,15 @@ class Options:
     def __init__(self, nes, folder=None):
         self.nes, self.images, self.data, self.names = nes, {}, {}, []
         for g, (name, first, others, _) in enumerate(OPTIONS):
-            if not folder: others = [o for o in others if not o[1]]
+            if not folder: others = [o for o in others if not any(isinstance(f, str) for f in o[1])]
             self.names.append((name, [first] + [n for n, _ in others]))
             for v, (_, files) in enumerate(others, 1):
                 rom = nes
                 for f in files:
+                    if not isinstance(f, str):
+                        at, old, new = f[0], bytes.fromhex(f[1]), bytes.fromhex(f[2])
+                        if rom[at:at + len(old)] != old: raise ValueError(f"{name}: this is not the program that the change is for")
+                        rom = rom[:at] + new + rom[at + len(new):]; continue
                     rom = ips(rom, open(os.path.join(folder, f + ".ips"), "rb").read())
                     if f in MOVED: rom = move(nes, rom, *MOVED[f])
                 self.images[g, v] = rom
